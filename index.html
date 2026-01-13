@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IA Scanner - Cursiva</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+            margin-bottom: 15px;
+        }
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            flex: 1;
+            padding: 15px;
+            border-radius: 10px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+            background: var(--primary);
+            color: white;
+        }
+        .btn-secondary { background: #334155; }
+        
+        .progress-bar {
+            width: 100%; height: 8px; background: #334155;
+            border-radius: 4px; display: none; margin-bottom: 15px;
+        }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.2s; }
+
+        #result {
+            background: #000;
+            padding: 20px;
+            border-radius: 10px;
+            min-height: 50px;
+            border-left: 4px solid var(--primary);
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Scanner IA de Caligrafia</h2>
+    
+    <div class="video-wrapper">
+        <video id="video" autoplay playsinline></video>
+    </div>
+
+    <div class="controls">
+        <button onclick="startCamera()" class="btn-secondary">🔄 Ativar Câmera</button>
+        <button id="snap" onclick="captureAndIdentify()">📸 Escanear</button>
+    </div>
+
+    <div class="progress-bar" id="pBar">
+        <div class="progress-fill" id="pFill"></div>
+    </div>
+
+    <div id="status" style="font-size: 0.8rem; margin-bottom: 10px; color: #94a3b8;">Aguardando câmera...</div>
+    <div id="result">Texto identificado...</div>
+    <canvas id="canvas" style="display:none;"></canvas>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const resultDiv = document.getElementById('result');
+    const statusDiv = document.getElementById('status');
+    const pFill = document.getElementById('pFill');
+    const pBar = document.getElementById('pBar');
+
+    async function startCamera() {
+        statusDiv.innerText = "Solicitando permissão...";
+        const constraints = {
+            video: { 
+                facingMode: "environment", // Tenta usar a câmera traseira no celular
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            }
+        };
+
+        try {
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+            }
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = stream;
+            statusDiv.innerText = "Câmera ativada. Aponte para o texto.";
+        } catch (err) {
+            console.error(err);
+            statusDiv.innerText = "Erro: " + err.message + ". Verifique se o site tem permissão de câmera.";
+            alert("Atenção: Para a câmera funcionar, você precisa permitir o acesso no navegador ou rodar em um servidor seguro (HTTPS).");
+        }
+    }
+
+    async function captureAndIdentify() {
+        if (!video.srcObject) {
+            alert("Ative a câmera primeiro!");
+            return;
+        }
+
+        const context = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        
+        // Pequeno ajuste de processamento (filtro de escala de cinza básico para ajudar a IA)
+        context.filter = 'grayscale(100%) contrast(150%)';
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        pBar.style.display = 'block';
+        pFill.style.width = '10%';
+        statusDiv.innerText = "IA analisando traços manuscritos...";
+
+        try {
+            // O Tesseract identifica o "peso" da imagem e processa
+            const result = await Tesseract.recognize(
+                canvas.toDataURL('image/png'),
+                'por',
+                { logger: m => {
+                    if(m.status === 'recognizing text') {
+                        pFill.style.width = (m.progress * 100) + "%";
+                    }
+                }}
+            );
+            
+            pFill.style.width = "100%";
+            setTimeout(() => {
+                pBar.style.display = 'none';
+                resultDiv.innerText = result.data.text.trim() || "Não detectado. Tente aproximar a câmera.";
+                statusDiv.innerText = "Processamento finalizado.";
+            }, 500);
+            
+        } catch (err) {
+            statusDiv.innerText = "Erro no processamento.";
+            pBar.style.display = 'none';
+        }
+    }
+
+    // Tentar iniciar automaticamente
+    window.onload = startCamera;
+</script>
+
+</body>
+</html>
